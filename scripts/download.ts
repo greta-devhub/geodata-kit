@@ -54,8 +54,12 @@ async function downloadAddressData(refresh: boolean): Promise<ManifestEntry> {
   for (const country of countries) {
     const path = cachePath('address', `${country}.json`);
     if (!refresh && fileExists(path)) continue;
-    const document = await fetchJson<Record<string, string>>(`${ADDRESS_DATA_BASE_URL}/${country}`);
-    writeFileSync(path, JSON.stringify(document ?? {}));
+    // The static mirror lacks a few countries (MY, KP, SY gave 404 there): ask the original host then.
+    // An empty document would silently give a country the default format, so it stops the download.
+    const document = await fetchJson<Record<string, string>>(`${ADDRESS_DATA_BASE_URL}/${country}`)
+      ?? await fetchJson<Record<string, string>>(`${ADDRESS_DATA_INDEX_URL}/${country}`);
+    if (!document?.key) throw new Error(`Address data for ${country} not found on either host`);
+    writeFileSync(path, JSON.stringify(document));
     fetched++;
     await new Promise((done) => setTimeout(done, 100)); // be polite
   }

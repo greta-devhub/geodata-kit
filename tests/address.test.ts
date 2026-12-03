@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { fold, listCountries } from 'geodata-kit';
-import { formatAddress, getPostalCodeRules, normalizePostalCode, parseAddress, type PostalAddress } from 'geodata-kit-address';
+import { formatAddress, getAddressFormat, getPostalCodeRules, getRequiredAddressFields, isValidPostalCode, listRegions, normalizePostalCode, parseAddress, resolveRegion, type PostalAddress } from 'geodata-kit-address';
 import { foldName } from 'geodata-kit-postal';
 
 describe('postal-code rules', () => {
@@ -131,5 +131,101 @@ describe('postal-code ranges', () => {
     const enforced = Object.entries(report).filter(([, note]) => note.startsWith('region ranges enforced')).map(([code]) => code);
     expect(enforced).toEqual(expect.arrayContaining(['ES', 'IN', 'US', 'JP']));
     for (const code of ['BR', 'IT', 'RU', 'TR', 'UY']) expect(report[code], code).toContain('region ranges not enforced');
+  });
+});
+
+describe('address data', () => {
+  const read = async <T>(...parts: string[]): Promise<T> => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    return JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', ...parts), 'utf8')) as T;
+  };
+
+  it('compiles every postal pattern, second pattern and region range', async () => {
+    type Formats = Record<string, { postal: { pattern: string | null; secondaryPattern: string | null } | null; regions: { key: string; postalPattern?: string }[] }>;
+    const formats = await read<Formats>('address', 'formats.json');
+    const failures: string[] = [];
+    const compiles = (label: string, source: string): void => {
+      try { new RegExp(source, 'i'); } catch { failures.push(label); }
+    };
+    for (const [country, format] of Object.entries(formats)) {
+      if (format.postal?.pattern) compiles(`${country} pattern`, `^(?:${format.postal.pattern})$`);
+      if (format.postal?.secondaryPattern) compiles(`${country} second pattern`, format.postal.secondaryPattern);
+      for (const region of format.regions) if (region.postalPattern) compiles(`${country} ${region.key}`, `^(?:${region.postalPattern})`);
+    }
+    expect(failures).toEqual([]);
+  });
+
+  it('KZ: the alphanumeric codes and the old six digits', () => {
+    expect(normalizePostalCode('z00y5m3', 'KZ')).toBe('Z00Y5M3');
+    expect(normalizePostalCode('040900', 'KZ')).toBe('040900');
+    expect(normalizePostalCode('Z00Y5', 'KZ')).toBeNull();
+  });
+
+  it('EG: seven-digit codes', () => {
+    expect(normalizePostalCode('4460232', 'EG')).toBe('4460232');
+    expect(getPostalCodeRules('EG')!.examples.every((example) => /^\d{7}$/.test(example))).toBe(true);
+    expect(normalizePostalCode('123456', 'EG')).toBeNull();
+  });
+
+  it('KR: one merged region for Gwangju and South Jeolla, with its postal range', () => {
+    const keys = listRegions('KR').map((region) => region.key);
+    expect(keys).toHaveLength(16);
+    expect(keys).toContain('전남광주통합특별시');
+    expect(keys).not.toContain('광주광역시');
+    expect(keys).not.toContain('전라남도');
+    expect(resolveRegion('Jeonnam-Gwangju', 'KR')?.key).toBe('전남광주통합특별시');
+    expect(normalizePostalCode('61452', 'KR')).toBe('61452'); // Gwangju, now in the merged region's range
+    expect(normalizePostalCode('64000', 'KR')).toBeNull(); // in no region's range
+  });
+
+  it('BY: the seven regions with their ISO codes', () => {
+    expect(listRegions('BY').map((region) => region.iso).sort()).toEqual(['BY-BR', 'BY-HM', 'BY-HO', 'BY-HR', 'BY-MA', 'BY-MI', 'BY-VI']);
+    expect(resolveRegion('Minskaja voblasć', 'BY')?.iso).toBe('BY-MI');
+  });
+
+  it('MY: format, states and postal ranges (missing before: the download had failed)', async () => {
+    expect(getAddressFormat('MY')!.pattern).toBe('%N%n%O%n%A%n%D%n%Z %C%n%S');
+    expect(getRequiredAddressFields('MY')).toEqual(['addressLines', 'city', 'postalCode']);
+    expect(listRegions('MY')).toHaveLength(16);
+    expect(resolveRegion('Kuala Lumpur', 'MY')?.iso).toBe('MY-14');
+    expect(normalizePostalCode('50450', 'MY')).toBe('50450');
+    expect(normalizePostalCode('99000', 'MY')).toBeNull(); // in no state's range
+    const report = await read<Record<string, string>>('reports', 'address.json');
+    expect(report.MY).toMatch(/^region ranges enforced/);
+  });
+
+  it('KP: format and regions, and no postal codes, as the address data says', () => {
+    expect(getAddressFormat('KP')!.latinPattern).toBe('%N%n%O%n%A%n%C%n%S, %Z');
+    expect(listRegions('KP')).toHaveLength(13);
+    expect(getPostalCodeRules('KP')).toBeNull();
+  });
+
+  it('IN: the unexplained fields %T %F %L of the format are left out, as before', () => {
+    expect(getAddressFormat('IN')!.pattern).toContain('%T%n%F%n%L');
+    expect(getAddressFormat('IN')!.lines).toEqual([['name'], ['organization'], ['addressLines'], ['city', 'postalCode'], ['region']]);
+    expect(formatAddress({ addressLines: ['1 MG Road'], city: 'New Delhi', postalCode: '110001', region: 'Delhi', country: 'IN' })).toEqual(['1 MG Road', 'New Delhi 110001', 'Delhi']);
+  });
+
+  it('adds the post\'s own notes as optional fields', () => {
+    const germany = getAddressFormat('DE')!;
+    expect(germany.postalRulesDate).toBe('2015-01');
+    expect(germany.exampleAddress).toEqual(['Herrn Quincy Happy', 'Wacholderweg 52a', '26133 OLDENBURG', 'GERMANY']);
+    expect(germany.postalNotes).toContain('D-');
+    expect(germany.maxLineLength).toBeUndefined();
+    expect(getAddressFormat('FR')!.maxLineLength).toBe(38);
+    // Absent, not null, where the post has no sheet.
+    expect(Object.keys(getAddressFormat('XK')!)).not.toContain('postalRulesDate');
+    // A copy: changing it changes nothing for the next caller.
+    germany.exampleAddress!.push('X');
+    expect(getAddressFormat('DE')!.exampleAddress).toHaveLength(4);
+  });
+
+  it('never lets the post\'s sheets change a rule', () => {
+    // The Egyptian sheet requires region and postcode; the address data does not, and decides.
+    expect(getRequiredAddressFields('EG')).toEqual(['addressLines', 'city']);
+    // The Afghan sheet has six-digit codes; the address data has four.
+    expect(isValidPostalCode('1001', 'AF')).toBe(true);
+    expect(isValidPostalCode('100208', 'AF')).toBe(false);
   });
 });

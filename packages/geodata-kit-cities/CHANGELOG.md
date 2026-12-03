@@ -1,5 +1,12 @@
 # geodata-kit-cities
 
+## 0.5.0
+
+### Patch Changes
+
+- geodata-kit@0.5.0
+- geodata-kit-subdivisions@0.5.0
+
 ## 0.4.1
 
 ### Patch Changes

@@ -88,11 +88,31 @@ For most other countries only the shape is known: `99999` passes for Germany
 although no such code exists. To check that a code exists, use
 `isKnownPostalCode` from `geodata-kit-postal`.
 
+## Notes from the posts
+
+For most countries `getAddressFormat` also gives what the country's post says
+about writing addresses. Each field is there only where the post states it:
+
+- `maxLineLength`: the longest line in characters (`38` for France);
+- `exampleAddress`: a sample address, one entry per line (Germany:
+  `['Herrn Quincy Happy', 'Wacholderweg 52a', '26133 OLDENBURG', 'GERMANY']`);
+- `postalNotes`: notes in English (Germany: `'Never write D- or DE- before the postcode; …'`);
+- `postalRulesDate`: the month of the post's rules (`'2015-01'`); many are years old.
+
+They describe and never change a rule: validation, required fields and
+formatting follow the address data, also where a post's rules say otherwise
+(their rules are often older).
+
+```ts
+getAddressFormat('FR')?.maxLineLength;   // 38
+getAddressFormat('DE')?.postalRulesDate; // '2015-01'
+```
+
 ## API
 
 | Function | Returns |
 |---|---|
-| `getAddressFormat(country)` | lines and fields in envelope order, required and upper-case fields, local labels |
+| `getAddressFormat(country)` | lines and fields in envelope order, required and upper-case fields, local labels; for most countries also `maxLineLength`, `exampleAddress`, `postalNotes`, `postalRulesDate` (see below) |
 | `getRequiredAddressFields(country)` | `['addressLines', 'city', 'postalCode', …]` |
 | `listRegions(country)` | regions used in addresses: `{ key, name, latinName?, aliases?, iso?, postalPattern? }` |
 | `resolveRegion(value, country)` | region from a key, ISO code or name: local, Latin or English (`'Rome'` → RM, `'Washington, D.C.'` → DC), with or without the kind of region (`'County Dublin'`, `'Dublin'` → `Co. Dublin`) |
@@ -115,7 +135,7 @@ together under one version number: keep the ones you install on the same version
 | [`geodata-kit-cities`](https://www.npmjs.com/package/geodata-kit-cities) | 237,000 cities, free-text locations, city timezones | 36 MB |
 | [`geodata-kit-airports`](https://www.npmjs.com/package/geodata-kit-airports) | airports by IATA / ICAO code | 1 MB |
 | [`geodata-kit-shapes`](https://www.npmjs.com/package/geodata-kit-shapes) | which country or region a coordinate is in | 10 MB |
-| **`geodata-kit-address`** (this one) | address formats, required fields, postal-code rules | 0.6 MB |
+| **`geodata-kit-address`** (this one) | address formats, required fields, postal-code rules | 0.7 MB |
 | [`geodata-kit-phone`](https://www.npmjs.com/package/geodata-kit-phone) | parse, validate and format phone numbers | 0.6 MB |
 | [`geodata-kit-localities`](https://www.npmjs.com/package/geodata-kit-localities) | 4.9 million villages and city districts (used by geodata-kit-cities) | 83 MB |
 | [`geodata-kit-postal`](https://www.npmjs.com/package/geodata-kit-postal) | postal code → place lookups | 19 MB |
@@ -126,9 +146,14 @@ together under one version number: keep the ones you install on the same version
 The data is refreshed about once a month, and each release says so in its
 changelog. `DATA_DATE` tells you how fresh the installed version is.
 
+Address formats, required fields, postal-code patterns and region lists come
+from published address metadata, checked against real postal codes. The
+notes from the posts come from the national posts' addressing sheets. Every
+source and its licence is listed in `NOTICE`.
+
 | Constant | Value |
 |---|---|
-| `DATA_DATE` | date of the data in this version, for example `'2026-11-12'` |
+| `DATA_DATE` | date of the data in this version, for example `'2026-12-03'` |
 
 ## License
 

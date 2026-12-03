@@ -50,7 +50,7 @@ def get_address_format(country: str) -> dict | None:
         fields = [_FIELD_BY_LETTER[m] for m in re.findall(r"%([A-Z])", line) if m in _FIELD_BY_LETTER]
         if fields:
             lines.append(fields)
-    return {
+    result = {
         "lines": lines,
         "pattern": record["format"],
         "latin_pattern": record["latinFormat"],
@@ -60,6 +60,13 @@ def get_address_format(country: str) -> dict | None:
         "locality_label": record["localityLabel"],
         "postal_label": record["postal"]["label"] if record["postal"] else None,
     }
+    # From the country's post, for most countries: longest line, a sample address, notes and
+    # the month of those rules (YYYY-MM). Present only where known; they never change validation.
+    for key, name in (("maxLineLength", "max_line_length"), ("exampleAddress", "example_address"),
+                      ("postalNotes", "postal_notes"), ("postalRulesDate", "postal_rules_date")):
+        if record.get(key):
+            result[name] = list(record[key]) if isinstance(record[key], list) else record[key]
+    return result
 
 
 def get_required_address_fields(country: str) -> list[str]:
