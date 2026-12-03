@@ -14,14 +14,20 @@
  * Postal rules are checked against the real codes of data/postal, so a rule
  * is only tightened where the sources agree with reality (see `match` and
  * `byRegion`). The decisions are written to data/reports/address.json.
+ *
+ * The UPU "Postal addressing systems" sheets (data/sources/address-rules.json)
+ * add what the Google data has no field for: the longest line, a sample
+ * address, notes and the date of the sheet. They never change a rule: where
+ * a sheet disagrees with Google on postal codes or required fields, the
+ * disagreement is listed in scripts/report-upu-vs-google.md for a person to decide.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 
 import { fold } from '../../packages/geodata-kit/src/fold.js';
 
 import { compareStrings, readJson, writeJson } from '../lib/io.js';
-import { cachePath, dataPath, overlayPath } from '../lib/paths.js';
+import { cachePath, dataPath, overlayPath, ROOT } from '../lib/paths.js';
 import type { CountryRecord } from './countries.js';
 import type { Level1Record } from './subdivisions.js';
 
@@ -60,7 +66,50 @@ export interface AddressFormatRecord {
   /** Country name as written on the last line of international mail (Google, upper case). */
   postalCountryName: string | null;
   regions: { key: string; name: string; latinName?: string; aliases?: string[]; iso?: string; postalPattern?: string }[];
+  /** Longest line the country's post accepts, in characters (UPU sheet). */
+  maxLineLength?: number;
+  /** A sample address as the country's post writes it, one entry per line (UPU sheet). */
+  exampleAddress?: string[];
+  /** Notes of the country's post on writing addresses, in English (UPU sheet). */
+  postalNotes?: string;
+  /** Month of the sheet the three fields above come from, YYYY-MM. */
+  postalRulesDate?: string;
 }
+
+/** One country of data/sources/address-rules.json (UPU "Postal addressing systems" sheets). */
+interface PostalSheet {
+  iso2: string | null;
+  name: string;
+  upuSheetDate: string | null;
+  dataQuality: 'full' | 'partial' | 'none';
+  postcode: { used: boolean; format: string | null; regex: string | null; prefix: string | null; position: string | null };
+  required: string[];
+  maxLineLength: number | null;
+  example: string[] | null;
+  notes: string | null;
+  source: string;
+}
+
+const SHEETS_PATH = dataPath('sources', 'address-rules.json');
+const REPORT_PATH = `${ROOT}/scripts/report-upu-vs-google.md`;
+/** Google's letter for each field name of the sheets. Addressee and country are left out: see the report. */
+const SHEET_FIELD_LETTER: Record<string, string> = { organization: 'O', addressLines: 'A', district: 'D', city: 'C', region: 'S', postcode: 'Z' };
+const LETTER_FIELD: Record<string, string> = { N: 'name', O: 'organization', A: 'addressLines', D: 'district', C: 'city', S: 'region', Z: 'postcode', X: 'sortingCode' };
+
+/** Sheets with an ISO code and usable data, by country code. */
+function readSheets(): Map<string, PostalSheet> {
+  if (!existsSync(SHEETS_PATH)) return new Map();
+  const raw = readJson<Record<string, PostalSheet>>(SHEETS_PATH);
+  return new Map(Object.values(raw).filter((sheet) => sheet.iso2 && /^[A-Z]{2}$/.test(sheet.iso2) && sheet.dataQuality !== 'none').map((sheet) => [sheet.iso2!, sheet]));
+}
+
+/** "07/2025" → "2025-07"; null for anything else. */
+function sheetMonth(date: string | null): string | null {
+  const found = date ? /^(\d{2})\/(\d{4})$/.exec(date) : null;
+  return found ? `${found[2]}-${found[1]}` : null;
+}
+
+interface Disagreement { country: string; name: string; sheetDate: string; google: string; upu: string; difference: string }
 
 const DEFAULT_FORMAT = '%N%n%O%n%A%n%C';
 
@@ -120,6 +169,10 @@ export async function buildAddress(): Promise<void> {
   const formats: Record<string, AddressFormatRecord> = {};
   const report: Record<string, string> = {};
   let withRegions = 0;
+  const sheets = readSheets();
+  const postalDisagreements: Disagreement[] = [];
+  const requiredDisagreements: Disagreement[] = [];
+  let withSheet = 0;
 
   for (const country of countries) {
     const path = cachePath('address', `${country.code}.json`);
@@ -244,6 +297,16 @@ export async function buildAddress(): Promise<void> {
     const spaced = new Map(examples.map((example) => [example.replace(/[\s-]/g, ''), example]));
     const finalLayouts = layouts.map((layout) => (/[#@]/.test(layout) ? layout : spaced.get(layout.replace(/[\s-]/g, '')) ?? layout));
 
+    const sheet = sheets.get(country.code);
+    if (sheet && hasGoogleRecord) compareSheet(country.code, google, sheet, postalDisagreements, requiredDisagreements);
+    const extras: Partial<AddressFormatRecord> = {};
+    if (sheet?.maxLineLength) extras.maxLineLength = sheet.maxLineLength;
+    if (sheet?.example?.length) extras.exampleAddress = sheet.example;
+    if (sheet?.notes) extras.postalNotes = sheet.notes;
+    const month = sheetMonth(sheet?.upuSheetDate ?? null);
+    if (sheet && month && (extras.maxLineLength || extras.exampleAddress || extras.postalNotes)) extras.postalRulesDate = month;
+    if (extras.postalRulesDate) withSheet++;
+
     formats[country.code] = {
       format: google.fmt ?? DEFAULT_FORMAT,
       latinFormat: google.lfmt ?? null,
@@ -267,10 +330,127 @@ export async function buildAddress(): Promise<void> {
       sublocalityLabel: google.sublocality_name_type ?? 'suburb',
       postalCountryName: google.name ?? null,
       regions,
+      ...extras,
     };
   }
 
   writeJson(dataPath('address', 'formats.json'), Object.fromEntries(Object.entries(formats).sort(([a], [b]) => compareStrings(a, b))), 'lines');
   writeJson(dataPath('reports', 'address.json'), Object.fromEntries(Object.entries(report).sort(([a], [b]) => compareStrings(a, b))), 'lines');
-  console.log(`  address: ${Object.keys(formats).length} countries (${Object.values(formats).filter((format) => format.postal).length} with postal codes, ${withRegions} with region lists)`);
+  if (sheets.size) writeSheetReport(sheets, new Set(Object.keys(formats)), postalDisagreements, requiredDisagreements);
+  console.log(`  address: ${Object.keys(formats).length} countries (${Object.values(formats).filter((format) => format.postal).length} with postal codes, ${withRegions} with region lists, ${withSheet} with postal-sheet extras)`);
+}
+
+/** A sheet's regex, anchored and case-insensitive; null when absent or not valid in JavaScript. */
+function sheetRegex(source: string | null, whole: boolean): RegExp | null {
+  if (!source) return null;
+  const inner = source.replace(/^\^/, '').replace(/\$$/, '');
+  try {
+    return new RegExp(whole ? `^(?:${inner})$` : `(?:^|[\\s,])(${inner})(?=$|[\\s,])`, 'i');
+  } catch {
+    return null;
+  }
+}
+
+const fieldList = (letters: Iterable<string>): string => [...letters].map((letter) => LETTER_FIELD[letter] ?? letter).join(', ') || '(none)';
+const inlineCode = (text: string | null | undefined): string => (text ? `\`${text.replace(/\|/g, '\\|')}\`` : '—');
+
+/**
+ * Where a sheet and Google disagree. Postal codes: one has codes and the other
+ * none, a Google example fails the sheet's regex, or the code of the sheet's
+ * sample address fails Google's regex. Required fields: the sets differ (the
+ * addressee and the country are left out, sheets list them for international mail).
+ */
+function compareSheet(country: string, google: Record<string, string>, sheet: PostalSheet, postal: Disagreement[], required: Disagreement[]): void {
+  const base = { country, name: sheet.name, sheetDate: sheet.upuSheetDate ?? '—' };
+  const googleUsed = Boolean(google.zip);
+  if (googleUsed !== sheet.postcode.used) {
+    postal.push({ ...base,
+      google: googleUsed ? `${inlineCode(google.zip)}; examples ${inlineCode(google.zipex)}` : 'no postal codes',
+      upu: sheet.postcode.used ? `${inlineCode(sheet.postcode.format)} ${inlineCode(sheet.postcode.regex)}` : 'no postal codes',
+      difference: googleUsed ? 'Google has postal codes, the sheet has none' : 'the sheet has postal codes, Google has none' });
+  } else if (googleUsed) {
+    const problems: string[] = [];
+    const upuWhole = sheetRegex(sheet.postcode.regex, true);
+    const googleWhole = anchored(google.zip!);
+    const googleExamples = split(google.zipex?.replace(/,/g, '~'));
+    if (sheet.postcode.regex && !upuWhole) problems.push('the sheet\'s regex is not valid in JavaScript');
+    // A prefix is not a disagreement: the sheets write it into the code ("AZ1010"), Google keeps it apart.
+    const prefixes = [...new Set([google.postprefix, sheet.postcode.prefix, `${country}-`, country].filter((prefix): prefix is string => Boolean(prefix)))];
+    const withPrefixes = (text: string): string[] => [text, ...prefixes.map((prefix) => `${prefix}${text}`), ...prefixes.map((prefix) => `${prefix} ${text}`)];
+    const withoutPrefixes = (text: string): string[] => [text, ...prefixes.filter((prefix) => text.startsWith(prefix)).map((prefix) => text.slice(prefix.length).trim())];
+    if (upuWhole) {
+      const failing = googleExamples.filter((example) => !withPrefixes(example.toUpperCase()).some((form) => upuWhole.test(form)));
+      if (failing.length) problems.push(`Google example${failing.length > 1 ? 's' : ''} ${failing.map(inlineCode).join(', ')} fail${failing.length > 1 ? '' : 's'} the sheet's regex`);
+    }
+    const upuSearch = sheetRegex(sheet.postcode.regex, false);
+    const sampleLines = (sheet.example ?? []).slice(0, -1); // the last line is the country
+    const sampleCode = upuSearch ? sampleLines.map((line) => upuSearch.exec(line)?.[1]).find(Boolean) ?? null : null;
+    if (sampleCode && googleWhole && !withoutPrefixes(sampleCode.toUpperCase()).some((form) => googleWhole.test(form))) problems.push(`the sheet's sample code ${inlineCode(sampleCode)} fails Google's regex`);
+    if (problems.length) {
+      postal.push({ ...base,
+        google: `${inlineCode(google.zip)}; examples ${googleExamples.map(inlineCode).join(', ') || '—'}`,
+        upu: `${inlineCode(sheet.postcode.format)} ${inlineCode(sheet.postcode.regex)}${sampleCode ? `; sample ${inlineCode(sampleCode)}` : ''}`,
+        difference: problems.join('; ') });
+    }
+  }
+  if (sheet.required.length) {
+    const theirs = new Set(sheet.required.map((field) => SHEET_FIELD_LETTER[field]).filter((letter): letter is string => Boolean(letter)));
+    const ours = new Set([...(google.require ?? 'AC')].filter((letter) => letter !== 'N'));
+    const onlyGoogle = [...ours].filter((letter) => !theirs.has(letter));
+    const onlyUpu = [...theirs].filter((letter) => !ours.has(letter));
+    if (onlyGoogle.length || onlyUpu.length) {
+      required.push({ ...base, google: fieldList(ours), upu: fieldList(theirs),
+        difference: [onlyGoogle.length ? `only Google: ${fieldList(onlyGoogle)}` : '', onlyUpu.length ? `only the sheet: ${fieldList(onlyUpu)}` : ''].filter(Boolean).join('; ') });
+    }
+  }
+}
+
+function writeSheetReport(sheets: Map<string, PostalSheet>, countries: Set<string>, postal: Disagreement[], required: Disagreement[]): void {
+  const table = (rows: Disagreement[]): string[] => [
+    '| Country | Sheet | Google | UPU sheet | Difference |',
+    '|---|---|---|---|---|',
+    ...rows.sort((a, b) => compareStrings(a.country, b.country)).map((row) => `| ${row.country} ${row.name} | ${row.sheetDate} | ${row.google} | ${row.upu} | ${row.difference} |`),
+  ];
+  const unknown = [...sheets.keys()].filter((country) => !countries.has(country)).sort(compareStrings);
+  const unstated = [...sheets.values()].filter((sheet) => countries.has(sheet.iso2!) && !sheet.required.length).map((sheet) => sheet.iso2!).sort(compareStrings);
+  const lines = [
+    '# UPU postal sheets vs Google address data',
+    '',
+    'Generated by `npm run generate -- address` (scripts/build/address.ts). Do not edit by hand.',
+    '',
+    'Google\'s address data decides every rule of geodata-kit-address. The UPU',
+    '"Postal addressing systems" sheets (data/sources/address-rules.json) only add',
+    'optional fields: `maxLineLength`, `exampleAddress`, `postalNotes`,',
+    '`postalRulesDate`. Where the two disagree, nothing changes; the',
+    'disagreement is listed here for a decision.',
+    '',
+    `Sheets used: ${sheets.size} (entries without an ISO code and with dataQuality "none" are left out).`,
+    unknown.length ? `Sheets of countries the package does not have: ${unknown.join(', ')}.` : '',
+    '',
+    '## Postal codes',
+    '',
+    'Listed when one source has postal codes and the other none, when a Google',
+    'example fails the sheet\'s regex, or when the code in the sheet\'s sample',
+    'address fails Google\'s regex. Both regexes are compared case-insensitively',
+    'and as whole codes. A postal prefix (\`AZ\`, \`HT\`, \`AI-\`) that one source',
+    'writes into the code and the other keeps apart does not count. Many sheets',
+    'are years older than Google\'s data (see the Sheet column), so a disagreement',
+    'is often an outdated sheet.',
+    '',
+    `${postal.length} countries.`,
+    '',
+    ...table(postal),
+    '',
+    '## Required fields',
+    '',
+    'Compared as sets. The addressee and the country are left out: the sheets',
+    'list them for international mail, Google\'s lists cover the domestic fields',
+    `only. Sheets that state no required fields are skipped (${unstated.length}: ${unstated.join(', ') || 'none'}).`,
+    '',
+    `${required.length} countries.`,
+    '',
+    ...table(required),
+    '',
+  ].filter((line, index, all) => !(line === '' && all[index - 1] === ''));
+  writeFileSync(REPORT_PATH, lines.join('\n'));
 }

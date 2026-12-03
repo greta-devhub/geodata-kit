@@ -14,7 +14,7 @@ README in `packages/<name>/`.
 | `geodata-kit-cities` | 237k cities, locations, city timezones | core, subdivisions | 36 MB |
 | `geodata-kit-airports` | 10.5k airports by IATA / ICAO | core | 1 MB |
 | `geodata-kit-shapes` | point → country / subdivision | – | 9.5 MB |
-| `geodata-kit-address` | address formats, postal-code rules | core | 0.6 MB |
+| `geodata-kit-address` | address formats, postal-code rules | core | 0.7 MB |
 | `geodata-kit-phone` | phone numbers | – | 0.6 MB |
 | `geodata-kit-localities` | 4.9M villages and districts (used by cities when installed) | – | 80 MB |
 | `geodata-kit-postal` | 1.8M postal codes (used by address when installed) | – | 19 MB |
@@ -58,8 +58,9 @@ Details kept out of the published READMEs.
 
 **Data snapshot.** GeoNames 2026-11-12, CLDR 49.0.0, tzdata 2026f,
 libphonenumber 9.0.43, Natural Earth 5.1.2, timezone-boundary-builder 2026f,
-Google address data and Wikidata retrieved 2026-11-12. All of it is listed in
-`data/meta.json`.
+Wikidata retrieved 2026-11-12, Google address data retrieved 2026-12-03, UPU
+"Postal addressing systems" sheets committed as `data/sources/address-rules.json`
+(sheet dates 2002–2025). All of it is listed in `data/meta.json`.
 
 **Package boundaries.**
 - A package imports another only by its name (`geodata-kit`,
@@ -335,11 +336,18 @@ The first four npm packages were published as 0.1.0 on 2026-11-12; the split int
 - **Postal-code rules:** `scripts/build/address.ts` checks every rule against
   the real codes in `data/postal` and writes its decisions to
   `data/reports/address.json`. Region ranges are enforced for AD, AR, AU, ES,
-  IN, JP, KR, MX, UA and US. They are not enforced for AM, BR, IT, RU, TR and
+  IN, JP, KR, MX, MY, UA and US. They are not enforced for AM, BR, IT, RU, TR and
   UY (some real codes are outside the source's ranges), for NI, SV and TW (no
   real codes to check against), for CA (only partial codes) and for PH and TH
   (a region without a range). All other countries have a pattern only, which
   for many is just a shape (DE, FR: five digits).
+- **UPU postal sheets:** `data/sources/address-rules.json` (committed, not
+  downloaded; replace the file to update it) only adds the optional
+  `maxLineLength`, `exampleAddress`, `postalNotes` and `postalRulesDate` of
+  `getAddressFormat`. It never changes a rule: where a sheet disagrees with
+  Google on postal codes or required fields, `npm run generate -- address`
+  lists it in `scripts/report-upu-vs-google.md`. Entries without an ISO code
+  or with `dataQuality: "none"` are skipped.
 - **Address parsing without a country:** the country is only found from a
   postal prefix or from a region next to a postal code of its range. An
   address with a bare postal code needs the `country` option.

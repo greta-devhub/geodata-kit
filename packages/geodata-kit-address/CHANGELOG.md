@@ -1,5 +1,29 @@
 # geodata-kit-address
 
+## 0.5.0
+
+### Minor Changes
+
+- Address data of 2026-12-03, and notes from the national posts.
+
+  Data
+
+  - `DATA_DATE` is now `'2026-12-03'`: the address metadata was refreshed. Since 2026-11-12 it changed for three countries, which the previous data lacked because their download had failed. Every other country is unchanged.
+    - Malaysia (MY): its own layout (postal code and city, then the state), 16 states with their postal ranges, and the postal code is required. `normalizePostalCode` rejects a code outside every state's range (`'99000'`); all 2,757 real codes are accepted.
+    - North Korea (KP): its layout, a Latin-script layout and 13 provinces. **Changed:** the country has no postal codes, so `getPostalCodeRules('KP')` is `null` and `normalizePostalCode(…, 'KP')` returns `null` (before: any six digits).
+    - Syria (SY): the locality is called a district, and the country name for international mail is set.
+  - The changes of Kazakhstan (alphanumeric codes such as `Z00Y5M3`), Egypt (seven digits), South Korea (Gwangju and South Jeolla merged into one region), Belarus and others were already in 0.4.x; they now have tests.
+  - India's layout contains three fields, `%T`, `%F` and `%L`, that the address metadata does not explain. They stay out of `lines` and `formatAddress` as before; `pattern` still shows them.
+
+  New optional fields of `getAddressFormat`
+
+  - What the country's post says about writing addresses, for 218 countries: `exampleAddress` (a sample address, one entry per line), `postalNotes` (in English), `postalRulesDate` (month of the post's rules, `'YYYY-MM'`) and, for 24 countries, `maxLineLength`. Each is present only where the post states it. They never change validation, required fields or formatting.
+  - The package is about 40 KB bigger (gzipped bundle +19 KB) because of these notes.
+
+### Patch Changes
+
+- geodata-kit@0.5.0
+
 ## 0.4.1
 
 ### Patch Changes

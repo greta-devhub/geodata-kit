@@ -2083,6 +2083,148 @@
    ],
    "path": "postalCheck",
    "expect": "confirmed"
+  },
+  {
+   "fn": "normalizePostalCode",
+   "args": [
+    "z00y5m3",
+    "KZ"
+   ],
+   "expect": "Z00Y5M3",
+   "note": "Kazakhstan's alphanumeric codes"
+  },
+  {
+   "fn": "normalizePostalCode",
+   "args": [
+    "4460232",
+    "EG"
+   ],
+   "expect": "4460232",
+   "note": "Egypt's seven-digit codes"
+  },
+  {
+   "fn": "normalizePostalCode",
+   "args": [
+    "50450",
+    "MY"
+   ],
+   "expect": "50450",
+   "note": "Malaysia: Kuala Lumpur's range"
+  },
+  {
+   "fn": "normalizePostalCode",
+   "args": [
+    "99000",
+    "MY"
+   ],
+   "expect": null,
+   "note": "Malaysia: in no state's range"
+  },
+  {
+   "fn": "getPostalCodeRules",
+   "args": [
+    "KP"
+   ],
+   "expect": null,
+   "note": "North Korea has no postal codes"
+  },
+  {
+   "fn": "listRegions",
+   "args": [
+    "KR"
+   ],
+   "path": "length",
+   "expect": 16
+  },
+  {
+   "fn": "listRegions",
+   "args": [
+    "KR"
+   ],
+   "path": "[].key",
+   "op": "includesAll",
+   "expect": [
+    "전남광주통합특별시"
+   ],
+   "note": "Gwangju and South Jeolla merged"
+  },
+  {
+   "fn": "listRegions",
+   "args": [
+    "BY"
+   ],
+   "path": "[].iso",
+   "op": "sameMembers",
+   "expect": [
+    "BY-BR",
+    "BY-HM",
+    "BY-HO",
+    "BY-HR",
+    "BY-MA",
+    "BY-MI",
+    "BY-VI"
+   ]
+  },
+  {
+   "fn": "getAddressFormat",
+   "args": [
+    "IN"
+   ],
+   "path": "lines",
+   "expect": [
+    [
+     "name"
+    ],
+    [
+     "organization"
+    ],
+    [
+     "addressLines"
+    ],
+    [
+     "city",
+     "postalCode"
+    ],
+    [
+     "region"
+    ]
+   ],
+   "note": "%T %F %L are left out"
+  },
+  {
+   "fn": "getAddressFormat",
+   "args": [
+    "DE"
+   ],
+   "path": "postalRulesDate",
+   "expect": "2015-01"
+  },
+  {
+   "fn": "getAddressFormat",
+   "args": [
+    "FR"
+   ],
+   "path": "maxLineLength",
+   "expect": 38
+  },
+  {
+   "fn": "getAddressFormat",
+   "args": [
+    "DE"
+   ],
+   "path": "exampleAddress.length",
+   "expect": 4
+  },
+  {
+   "fn": "getRequiredAddressFields",
+   "args": [
+    "EG"
+   ],
+   "expect": [
+    "addressLines",
+    "city"
+   ],
+   "note": "the post's sheet asks for more; it never changes a rule"
   }
  ]
 }
