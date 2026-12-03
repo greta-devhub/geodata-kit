@@ -74,9 +74,21 @@ libphonenumber
 
 Google address metadata (libaddressinput)
   Address formats, required fields, postal-code patterns and region lists.
-  Data from Google's libaddressinput project
-  (https://github.com/google/libaddressinput), licensed under CC BY 4.0.
-  Modified: merged with GeoNames postal formats.
+  From Google's Address Data Service
+  (https://chromium-i18n.appspot.com/ssl-address), the data of Google's
+  libaddressinput project (https://github.com/google/libaddressinput).
+  Copyright (c) Google LLC. Licensed under Creative Commons Attribution 4.0
+  (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Modified:
+  merged with GeoNames postal formats and checked against real postal codes.
+
+Universal Postal Union (UPU)
+  Source of the postal rules in geodata-kit-address's optional fields
+  maxLineLength, exampleAddress, postalNotes and postalRulesDate: taken from
+  the UPU "Postal addressing systems" sheets of the national posts
+  (https://www.upu.int/en/postal-solutions/programmes-services/addressing-solutions).
+  (c) Universal Postal Union; see the UPU's terms of use for its publications.
+  Modified: condensed into fields and notes per country. These fields never
+  change the rules taken from the Google address metadata.
 
 European Union / EFTA
   EU, Eurozone, Schengen, EEA and EFTA membership dates, compiled from

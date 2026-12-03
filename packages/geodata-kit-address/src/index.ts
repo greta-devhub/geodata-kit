@@ -42,6 +42,10 @@ interface FormatRecord {
   sublocalityLabel: string;
   postalCountryName: string | null;
   regions: Region[];
+  maxLineLength?: number;
+  exampleAddress?: string[];
+  postalNotes?: string;
+  postalRulesDate?: string;
 }
 
 export interface Region {
@@ -90,6 +94,16 @@ export interface AddressFormat {
   localityLabel: string;
   /** postal, zip, pin, eircode */
   postalLabel: string | null;
+  // The rest comes from the country's post and is there for most countries, not all.
+  // It describes; it never changes what the functions accept.
+  /** Longest line the country's post accepts, in characters, where it sets one. */
+  maxLineLength?: number;
+  /** A sample address as the country's post writes it on international mail, one entry per line. */
+  exampleAddress?: string[];
+  /** The post's notes on writing addresses, in English: alignment, abbreviations, old code forms, … */
+  postalNotes?: string;
+  /** Month of the post's rules that maxLineLength, exampleAddress and postalNotes come from, as YYYY-MM. */
+  postalRulesDate?: string;
 }
 
 /** Address layout and field rules of a country. */
@@ -105,6 +119,10 @@ export function getAddressFormat(country: string): AddressFormat | null {
     regionLabel: format.regionLabel,
     localityLabel: format.localityLabel,
     postalLabel: format.postal?.label ?? null,
+    ...(format.maxLineLength ? { maxLineLength: format.maxLineLength } : {}),
+    ...(format.exampleAddress ? { exampleAddress: [...format.exampleAddress] } : {}),
+    ...(format.postalNotes ? { postalNotes: format.postalNotes } : {}),
+    ...(format.postalRulesDate ? { postalRulesDate: format.postalRulesDate } : {}),
   };
 }
 

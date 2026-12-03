@@ -55,6 +55,7 @@
 "MN":"patterns: both must match",
 "MQ":"patterns: both must match; suffixes: CEDEX (65 real codes)",
 "MX":"region ranges enforced (32448 real codes agree); patterns: both must match",
+"MY":"region ranges enforced (2757 real codes agree); patterns: both must match",
 "NC":"patterns: both must match",
 "NI":"region ranges not enforced: no real codes to check them against",
 "NO":"patterns: both must match",
