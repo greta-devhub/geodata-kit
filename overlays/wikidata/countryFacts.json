@@ -1,7 +1,7 @@
 {
  "source": "Wikidata (wikidata.org), CC0 1.0",
  "query": "scripts/sparql/countryFacts.rq",
- "retrieved": "2026-11-12",
+ "retrieved": "2026-12-04",
  "rows": [
   {
    "country": "AC",
@@ -99,11 +99,6 @@
    "demonym": "Angolan",
    "callingCode": "+244",
    "drivingSide": "right"
-  },
-  {
-   "country": "AQ",
-   "item": "Q10372207",
-   "callingCode": "+672"
   },
   {
    "country": "AQ",

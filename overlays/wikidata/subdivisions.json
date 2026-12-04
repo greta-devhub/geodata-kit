@@ -1,7 +1,7 @@
 {
  "source": "Wikidata (wikidata.org), CC0 1.0",
  "query": "scripts/sparql/subdivisions.rq",
- "retrieved": "2026-11-12",
+ "retrieved": "2026-12-04",
  "rows": [
   {
    "item": "Q100166",

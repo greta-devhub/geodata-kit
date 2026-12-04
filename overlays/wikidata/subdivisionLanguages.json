@@ -1,7 +1,7 @@
 {
  "source": "Wikidata (wikidata.org), CC0 1.0",
  "query": "scripts/sparql/subdivisionLanguages.rq",
- "retrieved": "2026-11-12",
+ "retrieved": "2026-12-04",
  "rows": [
   {
    "iso": "AD-02",
@@ -1106,6 +1106,13 @@
    "iso1": "iu",
    "iso3": "iku",
    "wikimedia": "iu"
+  },
+  {
+   "iso": "CA-ON",
+   "lang": "Q150",
+   "iso1": "fr",
+   "iso3": "fra",
+   "wikimedia": "fr"
   },
   {
    "iso": "CA-ON",
@@ -3016,6 +3023,10 @@
   },
   {
    "iso": "ID-BB",
+   "lang": "Q24702084"
+  },
+  {
+   "iso": "ID-BB",
    "lang": "Q3258818",
    "iso3": "mfb"
   },
@@ -3024,6 +3035,13 @@
    "lang": "Q33375",
    "iso3": "hak",
    "wikimedia": "hak"
+  },
+  {
+   "iso": "ID-BB",
+   "lang": "Q9237",
+   "iso1": "ms",
+   "iso3": "msa",
+   "wikimedia": "ms"
   },
   {
    "iso": "ID-BB",
